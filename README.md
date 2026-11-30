@@ -3,7 +3,7 @@
 S3 호환 오브젝트 스토리지의 기능·인증/인가·데이터 무결성·장애 복구를 검증하는 개인 QA 자동화 프로젝트입니다.
 동일한 공통 API 테스트를 로컬 MinIO, EC2의 MinIO, AWS S3에 적용하고, 환경별 차이와 실패 원인을 검증 증거로 남기는 것을 목표로 합니다.
 
-**현재 상태: Phase 2 로컬 MinIO 빌드·실행과 단일 파일 영속성 실습 완료. 공통 API 테스트 프레임워크와 클라우드 인프라는 구현 예정입니다.**
+**현재 상태: Phase 3 공통 S3 client·로컬 CRUD 실습·테스트 설계 완료. 서비스 회귀 테스트 fixture와 클라우드 인프라는 구현 예정입니다.**
 
 ## 검증하려는 문제
 
@@ -92,7 +92,7 @@ AWS S3에는 컨테이너 장애 주입을 적용하지 않습니다. 파괴 테
 |---|---|---|---|
 | 1 | Git/GitHub, Python 3.12, venv | 재현 가능한 의존성, 환경 점검 | 완료 |
 | 2 | Docker, Compose, MinIO | health check, volume 영속성 | 로컬 검증 완료 |
-| 3 | Boto3, 공통 client, 테스트 설계 | CRUD, 요구사항과 테스트 케이스 연결 | 예정 |
+| 3 | Boto3, 공통 client, 테스트 설계 | CRUD, 요구사항과 테스트 케이스 연결 | 로컬 실습·단위 검증 완료 |
 | 4 | Pytest fixture/marker/parameterize | 기능·경계값·권한·무결성 자동화 | 예정 |
 | 5 | GitHub Actions CI | HTML/JUnit artifacts, 실패 품질 게이트 | 예정 |
 | 6 | EC2/VPC/IAM/EBS/CloudWatch | 접근 통제, 데이터 보존, 관측 | 예정 |
@@ -110,7 +110,8 @@ EKS와 성능 부하 도구는 선택 범위입니다. 상세 실습 절차와 �
 - 직접 의존성은 `requirements.txt`, 간접 의존성을 포함한 20개 설치 버전은 `requirements.lock.txt`에 기록했습니다.
 - MinIO 공식 고정 커밋을 Go 1.24.8로 빌드하고 ready/console HTTP 200, 비 root 실행과 loopback 포트 설정을 확인했습니다.
 - 1KiB 파일은 재시작·재생성·Compose down/up 후 모두 크기와 SHA-256이 일치했습니다. [실제 결과와 제한](docs/phase-02-results.md)을 함께 기록했습니다.
-- 공통 API 테스트와 `--target`, cleanup fixture 및 파괴 테스트 실행 차단은 구현 전입니다.
+- 공통 client로 로컬 CRUD·덮어쓰기·BucketNotEmpty·NoSuchKey/404를 확인하고 생성 자원을 정리했습니다. 단위 검증 11개는 네트워크 없이 통과했습니다. [Phase 3 결과](docs/phase-03-results.md)
+- 서비스 회귀 테스트와 `pytest --target`, cleanup fixture 및 파괴 테스트 실행 차단은 구현 전입니다. client의 EC2/AWS 설정 경로는 실환경 검증을 의미하지 않습니다.
 - CI/CD, AWS 배포, Kubernetes, Linux CI 호환성과 보안 취약점 감사는 미검증입니다.
 
 Phase 1 상세 기록과 원본 실행 자료는 로컬에서 관리합니다. 공개 가능한 결과는 비밀값을 제외한 요약 보고서로 구분합니다.
@@ -153,6 +154,26 @@ API는 `http://127.0.0.1:9000`, 콘솔은 `http://127.0.0.1:9001`입니다.
 버전·소스 해시·명령·영속성 실험 순서는 [Phase 2 가이드](docs/phase-02-minio.md)에 기록했습니다.
 단일 인스턴스·단일 파일 실습이며 HA나 전체 데이터 내구성을 입증한 결과가 아닙니다.
 
+## 공통 client와 CRUD 실습
+
+공통 client는 endpoint·인증·리전별 생성 규칙을 분리하고, 로컬 demo는 고유 bucket에서 CRUD와 대표 오류를 관찰합니다.
+SDK 응답과 오류를 숨기지 않고 다운로드 stream을 닫으며, 목록 조회에는 pagination을 적용했습니다.
+
+```bash
+source .venv/bin/activate
+# Stubber/Mock 검증: MinIO나 AWS에 요청하지 않음
+python -m pytest tests/unit -q
+# 실제 로컬 MinIO 실습: 생성한 object/bucket은 finally에서 정리
+docker compose up -d --no-build minio
+python scripts/volume_probe.py wait
+python -m scripts.crud_demo
+docker compose down
+```
+
+정상 실습 결과는 `RESULT: PASS / cleanup=PASS`이며 원본은 Git 제외 경로 `reports/phase03-crud.json`에 저장됩니다.
+AWS 리전별 bucket 생성 요청은 Stubber로만 확인했습니다. AWS 실서비스 CRUD·권한 검증은 아직 수행하지 않았습니다.
+1216B 샘플의 크기/해시 일치는 TC-004의 0B~10MiB 전체 범위 통과를 의미하지 않습니다.
+
 ## 보안 및 비용 원칙
 
 자격증명·`.env`·Terraform state는 Git에 저장하지 않습니다.
@@ -166,6 +187,10 @@ AWS 생성·배포·삭제는 비용과 변경 범위를 검토하고 명시적�
 
 - [프로젝트 요구사항](docs/PROJECT_SPEC.md)
 - [아키텍처와 실습 흐름](docs/architecture.md)
+- [요구사항과 테스트 추적성](docs/requirements.md)
+- [테스트 계획](docs/test-plan.md) · [케이스 설계](docs/test-cases.md)
 - [Phase 1: 개발 환경 구축 및 트러블슈팅](docs/phase-01-setup.md)
 - [Phase 2: MinIO·Docker 영속성 실습](docs/phase-02-minio.md)
 - [Phase 2: 실제 실행 결과](docs/phase-02-results.md)
+- [Phase 3: Boto3·공통 client 실습](docs/phase-03-boto3.md)
+- [Phase 3: 실제 실행 결과](docs/phase-03-results.md)

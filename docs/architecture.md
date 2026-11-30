@@ -1,6 +1,6 @@
 # 아키텍처와 실습 흐름
 
-이 문서는 목표 설계다. 현재 구현 범위는 Phase 2의 로컬 MinIO와 단일 파일 영속성 실습까지다. [실제 결과](phase-02-results.md)와 앞으로 구현할 전체 구성을 구분한다.
+이 문서는 목표 설계다. 현재는 Phase 3의 공통 client·로컬 CRUD·테스트 설계까지 구현했다. [Phase 2 결과](phase-02-results.md)와 [Phase 3 결과](phase-03-results.md)를 앞으로 구현할 전체 구성과 구분한다.
 전체 구성도는 [README](../README.md)의 목표 아키텍처를 참고한다.
 
 ## 1. QA 프레임워크: 같은 검증을 다른 대상으로 실행
@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 테스트는 ‘어떤 동작을 검증하는지’를 표현하고 client는 endpoint·리전·주소 지정 방식을 담당한다.
-fixture는 대상 검증, 테스트 자원 준비와 정리를 담당한다. 대상 선택 옵션 `--target`은 구현 예정이며 아직 사용할 수 없다.
+향후 fixture는 대상 검증, 테스트 자원 준비와 정리를 담당한다. 현재 demo는 고유 bucket과 finally 정리를 사용한다. Pytest 대상 선택 옵션 `--target`과 fixture는 Phase 4 구현 예정이며 아직 사용할 수 없다.
 MinIO는 endpoint와 path-style 설정을 사용하고 AWS S3는 SDK 기본 인증 체인을 사용한다.
 공통 테스트를 공유하되 provider별 오류와 권한 차이를 억지로 같은 값으로 처리하지 않는다.
 
